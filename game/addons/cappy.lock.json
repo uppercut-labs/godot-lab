@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/uppercut-labs/cappy",
-  "version": "2.0.1",
+  "version": "2.0.3",
   "files": {
     "LICENSE": {
       "source": "LICENSE",
@@ -8,7 +8,7 @@
     },
     "cappy_adapter.gd": {
       "source": "adapters/godot/addons/cappy/cappy_adapter.gd",
-      "sha256": "96c934b24d5d20be741a892aa82c97f117a91fec609591a10b2ab77040f4e828"
+      "sha256": "144c5414ff474096b2ee78b5d2e3c90554f45c6edf63c68190ad85286438b6c5"
     },
     "cappy_operation.gd": {
       "source": "adapters/godot/addons/cappy/cappy_operation.gd",
@@ -20,7 +20,7 @@
     },
     "plugin.cfg": {
       "source": "adapters/godot/addons/cappy/plugin.cfg",
-      "sha256": "07dea3ea00e2126706c64780f8988cd9ae3e698389fb16abf3aa2524a9ee4a98"
+      "sha256": "215153a797fc6a1f6bf9abfd8b5f3a6fe76f298a2109091a7df297194385434f"
     },
     "plugin.gd": {
       "source": "adapters/godot/addons/cappy/plugin.gd",

@@ -25,7 +25,7 @@ A scenario has a stable ID/version, fixture baseline, bounded action sequence, e
 
 ## Cappy integration
 
-The official npm package is `@uppercut-labs/cappy`, pinned to `2.0.1` in optional developer tooling with Node 24 or later. Its Godot addon sits unmodified, with its license, in `game/addons/cappy`; `cappy addon install` puts it there and records its version and file hashes in `game/addons/cappy.lock.json`. After changing the pinned version, run `npm run cappy -- addon install game` and import the project once with `godot --headless --path game --import`, because the addon declares the global classes `CappyAdapter` and `CappyOperation`. `cappy doctor` warns when the addon and the CLI differ. Record the tested package version and provider result in BUILD_STATUS.
+The official npm package is `@uppercut-labs/cappy`, pinned to `2.0.3` in optional developer tooling with Node 24 or later. Its Godot addon sits unmodified, with its license, in `game/addons/cappy`; `cappy addon install` puts it there and records its version and file hashes in `game/addons/cappy.lock.json`. After changing the pinned version, run `npm run cappy -- addon install game` and import the project once with `godot --headless --path game --import`, because the addon declares the global classes `CappyAdapter` and `CappyOperation`. `cappy doctor` warns when the addon and the CLI differ. Record the tested package version and provider result in BUILD_STATUS.
 
 ```sh
 npm ci
@@ -117,7 +117,7 @@ Room reset preserves earned player progress. Exit cancels jobs/subscriptions, re
 
 ### Official Cappy capability expansion
 
-Cappy 2.0.1 supports the following tool features. Package availability is distinct from this game's support. Check the installed package's help and references on upgrades.
+Cappy 2.0.3 supports the following tool features. Package availability is distinct from this game's support. Check the installed package's help and references on upgrades.
 
 | Released package feature | Lab work required | Gate before claiming support |
 |---|---|---|

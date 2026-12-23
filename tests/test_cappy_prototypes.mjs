@@ -9,7 +9,7 @@ import { sessionState, succeeded } from "../scripts/cappy-cli.mjs";
 import { bundlePath, parseOptions, validateCapture } from "../scripts/cappy_prototypes.mjs";
 import { root, setup } from "../scripts/cappy-setup.mjs";
 
-const VERSION = "2.0.1";
+const VERSION = "2.0.3";
 
 function captureFixture() {
   const result = { captureId: "capture", state: "succeeded", events: [{ type: "LAB_PROOF", payload: { lab: "LAB-013", passed: true } }] };
