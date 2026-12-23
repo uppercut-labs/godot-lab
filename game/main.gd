@@ -3,7 +3,6 @@ extends Node3D
 const PlayerScript: GDScript = preload("res://player.gd")
 const WorldScript: GDScript = preload("res://world.gd")
 const StoreScript: GDScript = preload("res://lab_store.gd")
-const Operation: GDScript = preload("res://addons/cappy/cappy_operation.gd")
 const RegistryScript: GDScript = preload("res://labs/lab_registry.gd")
 const BusScript: GDScript = preload("res://domain/operation_bus.gd")
 const IDS: Array[String] = ["motion", "physics", "navigation", "materials", "audio", "persistence"]

@@ -1,0 +1,30 @@
+{
+  "repository": "https://github.com/uppercut-labs/cappy",
+  "version": "1.3.0",
+  "files": {
+    "LICENSE": {
+      "source": "LICENSE",
+      "sha256": "a92056c00a8b79c0f2f079d2a2e7e4a1ae96a173cde99066fa32d16042e1f12c"
+    },
+    "cappy_adapter.gd": {
+      "source": "adapters/godot/addons/cappy/cappy_adapter.gd",
+      "sha256": "08ba7ffb2feb8c5492d6f50487ba8ec1fe61cd85c1b4a713d716035a5315c0e0"
+    },
+    "cappy_operation.gd": {
+      "source": "adapters/godot/addons/cappy/cappy_operation.gd",
+      "sha256": "39031b4a9998dbdab1fed38cec504d10d435368b6ca5cb6b07e67712231eb54e"
+    },
+    "cappy_replay_payload.gd": {
+      "source": "adapters/godot/addons/cappy/cappy_replay_payload.gd",
+      "sha256": "96b9b81001191c5f9451578433d2b160c7a0e8346e669814e134873688dc2798"
+    },
+    "plugin.cfg": {
+      "source": "adapters/godot/addons/cappy/plugin.cfg",
+      "sha256": "0993d9b336b5ad5f7d6f09af96d6a797b2e53e4aef378453aa522229502f3539"
+    },
+    "plugin.gd": {
+      "source": "adapters/godot/addons/cappy/plugin.gd",
+      "sha256": "8f3f6509db21efbdfc580a6d22c9238c090c3a833cfb34a371c3befbc548a642"
+    }
+  }
+}
