@@ -2,65 +2,51 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync } from "node:fs";
-import { mkdir, readFile, stat, statfs, writeFile } from "node:fs/promises";
+import { mkdir, readFile, statfs, writeFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { connectObs } from "./cappy-obs-client.mjs";
+import { sessionState, succeeded } from "./cappy-cli.mjs";
 import { root, setup } from "./cappy-setup.mjs";
 
 const script = fileURLToPath(import.meta.url);
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const MAX_BYTES = 128 * 1024 * 1024;
+const COMMAND_MS = 45000;
+// Cappy gives its portable OBS up to 90 seconds to start before a capture.
+const CAPTURE_MS = COMMAND_MS + 90000;
 
 export function parseOptions(args) {
   let mode = "capture", help = false;
   const seen = new Set();
   for (const argument of args) {
     if (argument === "--help" || argument === "-h") { help = true; continue; }
-    if (!["--discovery-only", "--probe-only"].includes(argument)) throw new Error("Unknown option; use --help");
+    if (argument !== "--discovery-only") throw new Error("Unknown option; use --help");
     if (seen.has(argument)) throw new Error("Repeated mode option; use --help");
     seen.add(argument);
-    if (mode !== "capture") throw new Error("Choose either --discovery-only or --probe-only");
-    mode = argument === "--discovery-only" ? "discovery" : "probe";
+    mode = "discovery";
   }
   return { mode, help };
 }
 
 function helpText() {
   return [
-    "Usage: node scripts/cappy_prototypes.mjs [--discovery-only | --probe-only]",
+    "Usage: node scripts/cappy_prototypes.mjs [--discovery-only]",
     "       node scripts/cappy_prototypes.mjs --help",
     "",
     "Default: official Cappy discovery, 4-second freeform recording, then real OBS",
-    "captures of lab-013 and lab-007 with same-process HTTP and decoded-frame proof.",
+    "captures of lab-013 and lab-007 with same-process HTTP and scenario proof.",
     "",
     "  --discovery-only  Discovery and replayable freeform session; no OBS recording.",
-    "  --probe-only      Launch LAB-013 and save the owned OBS source screenshot;",
-    "                    no recording. Inspect it before the first capture.",
     "  --help, -h        Show this help without setup, launches, or artifact writes.",
     "",
-    "Requires installed Node 24+, official Cappy, Godot, and FFmpeg. Capture/probe",
-    "also require the existing project-owned portable OBS instance on port 4467",
-    "and its active Godot Lab scene. This harness never changes OBS settings.",
-    "Generated configuration, credentials, sessions, and evidence stay local and",
-    "ignored. Each operation is bounded; selected captures are under 30 seconds."
+    "Requires installed Node 24+, official Cappy, Godot, and FFmpeg. Capture also",
+    "requires Windows x64 and Cappy's portable OBS: npm run capture:setup. Cappy",
+    "starts and stops that OBS, makes the Godot Lab scene and checks each video.",
+    "Generated configuration, sessions, and evidence stay local and ignored. Each",
+    "operation is bounded; selected captures are under 30 seconds."
   ].join("\n");
-}
-
-export function ownedScene(scene, items, inputs) {
-  assert.equal(scene, "Godot Lab", "Owned scene must already be active; no switching");
-  assert.deepEqual(items.map(item => item.sourceName).sort(), ["Godot Lab Game Audio", "Godot Lab Game Window"].sort(), "Refuse unrelated scene sources");
-  assert.ok(items.every(item => item.sceneItemEnabled));
-  assert.equal(inputs.window.inputKind, "window_capture");
-  assert.equal(inputs.window.inputSettings.method, 2, "Require window capture without display fallback");
-  assert.equal(inputs.window.inputSettings.priority, 0);
-  assert.equal(inputs.window.inputSettings.client_area, true);
-  assert.ok(inputs.window.inputSettings.window.includes("Godot Lab | Signal Observatory"));
-  assert.equal(inputs.audio.inputKind, "wasapi_process_output_capture");
-  assert.equal(inputs.audio.inputSettings.window, inputs.window.inputSettings.window);
-  return { scene, sourceKinds: [inputs.window.inputKind, inputs.audio.inputKind], windowOnly: true, displayFallback: false };
 }
 
 export function bundlePath(relative) {
@@ -73,19 +59,19 @@ export function bundlePath(relative) {
   return resolved;
 }
 
-export function validateCapture(result, manifest, scenario) {
+export function validateCapture(result, manifest, scenario, version) {
   assert.equal(result.state, "succeeded");
   assert.equal(manifest.status, "succeeded");
   assert.equal(manifest.identity.captureId, result.captureId);
   assert.equal(manifest.identity.source.scenarioId, scenario.toLowerCase());
-  assert.equal(manifest.build.cappyVersion, "0.1.0");
+  assert.equal(manifest.build.cappyVersion, version);
   const master = manifest.artifacts.find(artifact => artifact.role === "master");
   assert.ok(master && master.bytes > 0 && master.bytes <= MAX_BYTES);
   assert.match(master.sha256, /^[a-f0-9]{64}$/);
   assert.equal(master.source.tool, "obs");
   assert.ok(master.durationMs > 0 && master.durationMs <= 31000);
-  assert.equal(master.width, 1280);
-  assert.equal(master.height, 720);
+  assert.ok(master.width >= 1280 && master.width * 9 === master.height * 16, "Capture must be 16:9 and at least 1280 wide");
+  for (const check of ["black", "frozen"]) assert.equal(manifest.videoCheck?.[check]?.verdict, "passed", `Cappy's ${check} check must pass`);
   const proof = result.events.find(event => event.type === "LAB_PROOF");
   assert.ok(proof?.payload?.passed, "Scenario must emit successful LAB_PROOF");
   assert.equal(proof.payload.lab, scenario);
@@ -134,45 +120,19 @@ async function live(url, token, route, request) {
 async function packageIdentity() {
   const base = path.join(root, "node_modules/@uppercut-labs/cappy");
   const pkg = JSON.parse(await readFile(path.join(base, "package.json"), "utf8"));
-  assert.equal(pkg.version, "0.1.0");
-  const vendor = {};
-  for (const file of ["cappy_adapter.gd", "cappy_operation.gd", "plugin.cfg", "plugin.gd"]) {
-    const released = await readFile(path.join(base, "addons/cappy", file));
+  const lock = JSON.parse(await readFile(path.join(root, "game/addons/cappy.lock.json"), "utf8"));
+  assert.equal(lock.version, pkg.version, "The game's addon must come from the installed Cappy: npm run cappy -- addon install game");
+  const addon = {};
+  for (const [file, entry] of Object.entries(lock.files)) {
     const installed = await readFile(path.join(root, "game/addons/cappy", file));
-    assert.deepEqual(installed, released, "Released adapter bytes differ: " + file);
-    vendor[file] = sha(installed);
+    addon[file] = sha(installed);
+    assert.equal(addon[file], entry.sha256, "The addon was edited after its install: " + file);
+    assert.deepEqual(installed, await readFile(path.join(base, "addons/cappy", file)), "Released adapter bytes differ: " + file);
   }
-  return { version: pkg.version, cliHash: sha(await readFile(path.join(base, "dist/cappy.js"))), vendor };
+  return { version: pkg.version, cliHash: sha(await readFile(path.join(base, "dist/cappy.js"))), addon };
 }
 
-async function inspectProvider() {
-  assert.equal(process.platform, "win32");
-  const instance = JSON.parse(await readFile(path.join(root, ".artifacts/obs-instance.json"), "utf8"));
-  const binary = path.join(root, ".local/obs/bin/64bit/obs64.exe");
-  assert.equal(path.resolve(instance.binary), binary);
-  assert.equal(instance.port, 4467);
-  assert.ok(Number.isSafeInteger(instance.pid) && instance.pid > 0);
-  const actual = (await command("powershell.exe", ["-NoProfile", "-Command", "(Get-Process -Id " + instance.pid + " -ErrorAction Stop).Path"])).toString().trim();
-  assert.equal(path.resolve(actual), binary, "Owned OBS process identity changed");
-  const auth = JSON.parse(await readFile(path.join(root, ".local/obs/config/obs-studio/plugin_config/obs-websocket/config.json"), "utf8"));
-  assert.equal(auth.server_port, 4467);
-  assert.equal(auth.auth_required, true);
-  assert.ok(typeof auth.server_password === "string" && auth.server_password);
-  const obs = await connectObs();
-  try {
-    const scenes = await obs.request("GetSceneList");
-    const recording = await obs.request("GetRecordStatus");
-    assert.equal(recording.outputActive, false, "Refuse another run's active recording");
-    const items = await obs.request("GetSceneItemList", { sceneName: "Godot Lab" });
-    const window = await obs.request("GetInputSettings", { inputName: "Godot Lab Game Window" });
-    const audio = await obs.request("GetInputSettings", { inputName: "Godot Lab Game Audio" });
-    const scene = ownedScene(scenes.currentProgramSceneName, items.sceneItems, { window, audio });
-    const version = await obs.request("GetVersion");
-    return { password: auth.server_password, report: { ...scene, version: version.obsVersion } };
-  } finally { obs.close(); }
-}
-
-async function official(args, config, env, { observe = false, freeform = false } = {}) {
+async function official(args, config, env, { observe = false, freeform = false, limitMs = COMMAND_MS } = {}) {
   const port = await freePort();
   const token = randomBytes(32).toString("hex");
   const url = "http://127.0.0.1:" + port;
@@ -190,7 +150,7 @@ async function official(args, config, env, { observe = false, freeform = false }
     child.once("error", reject);
     child.once("close", code => { done = true; resolve({ code }); });
   });
-  const deadline = Date.now() + 45000;
+  const deadline = Date.now() + limitMs;
   const watcher = (async () => {
     while (!done && Date.now() < deadline) {
       try {
@@ -214,8 +174,8 @@ async function official(args, config, env, { observe = false, freeform = false }
       await delay(15);
     }
   })();
-  const stopTimer = setTimeout(() => { child.stdin.write("\n"); }, 30000);
-  const killTimer = setTimeout(() => { child.kill(); }, 45000);
+  const stopTimer = setTimeout(() => { child.stdin.write("\n"); }, limitMs - 15000);
+  const killTimer = setTimeout(() => { child.kill(); }, limitMs);
   let exit;
   try { exit = await processResult; } finally { clearTimeout(stopTimer); clearTimeout(killTimer); done = true; await watcher; }
   assert.ok(!watcherError, watcherError?.message);
@@ -232,26 +192,6 @@ async function official(args, config, env, { observe = false, freeform = false }
   }
   if (freeform) assert.ok(blocked, "Scope probe must run during official recording");
   return { envelope, exitCode: exit.code, coexistence: { runId, samples: samples.length, firstTick: samples[0]?.tick, lastTick: samples.at(-1)?.tick, labs: [...new Set(samples.map(item => item.lab))], ...(blocked ? { compatibilityCode: blocked.code } : {}) } };
-}
-
-async function inspectPixels(master, scenario) {
-  const file = bundlePath(master.path);
-  assert.equal((await stat(file)).size, master.bytes);
-  const bytes = await readFile(file);
-  assert.equal(bytes.length, master.bytes);
-  assert.equal(sha(bytes), master.sha256);
-  const pixels = await command(process.env.FFMPEG_BIN || "ffmpeg", ["-v", "error", "-threads", "2", "-filter_threads", "2", "-i", file, "-vf", "fps=4,scale=128:72", "-pix_fmt", "rgb24", "-f", "rawvideo", "-threads", "2", "pipe:1"], 4 * 1024 * 1024);
-  assert.ok(pixels.length > 0);
-  let minimum = 255, maximum = 0, temporalDifference = 0;
-  for (const value of pixels) { minimum = Math.min(minimum, value); maximum = Math.max(maximum, value); }
-  assert.ok(maximum - minimum > 24 && maximum > 50, "Reject black/flat output");
-  const frameBytes = 128 * 72 * 3;
-  for (let index = frameBytes; index < pixels.length; index++) temporalDifference += Math.abs(pixels[index] - pixels[index - frameBytes]);
-  temporalDifference /= Math.max(1, pixels.length - frameBytes);
-  assert.ok(temporalDifference > 0.02, "Reject frozen frame sequences");
-  const frame = path.join(root, ".artifacts", "cappy-prototype-" + scenario + "-frame.png");
-  await command(process.env.FFMPEG_BIN || "ffmpeg", ["-v", "error", "-threads", "2", "-filter_threads", "2", "-ss", String(master.durationMs / 2000), "-i", file, "-frames:v", "1", "-threads", "2", "-y", frame]);
-  return { sampledFrames: pixels.length / frameBytes, minimum, maximum, temporalDifference, frame: path.relative(root, frame).replaceAll("\\", "/") };
 }
 
 async function gameWrapper() {
@@ -296,46 +236,6 @@ async function gameWrapper() {
   for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => child.kill(signal));
 }
 
-async function sourceProbe(original) {
-  const provider = await inspectProvider();
-  const port = await freePort();
-  const token = randomBytes(32).toString("hex");
-  const log = path.join(root, ".artifacts/cappy-prototype-source-probe-game.log");
-  await writeFile(log, "");
-  const env = { ...process.env, GODOT_LAB_API_PORT: String(port), GODOT_LAB_API_TOKEN: token, GODOT_LAB_CAPPY_GAME_LOG: log };
-  delete env.CAPPY_ENDPOINT;
-  delete env.CAPPY_SESSION_TOKEN;
-  const child = spawn(process.execPath, [script, "--game", ...original], { cwd: root, env, stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
-  try {
-    let health;
-    for (let index = 0; index < 100; index++) {
-      try { health = await live("http://127.0.0.1:" + port, token, "/health"); break; } catch (error) {
-        if (!error.message.includes("fetch failed") && error.name !== "TimeoutError") throw error;
-        await delay(100);
-      }
-    }
-    assert.equal(health?.service, "godot-lab-live");
-    const entered = await live("http://127.0.0.1:" + port, token, "/v1/operations", { operation: "host.enter", arguments: { id: "LAB-013" }, request_id: "source-probe" });
-    assert.equal(entered.ok, true);
-    await delay(700);
-    const state = await live("http://127.0.0.1:" + port, token, "/v1/state");
-    assert.equal(state.state.lab, "LAB-013");
-    const obs = await connectObs();
-    try {
-      const screenshot = await obs.request("GetSourceScreenshot", { sourceName: "Godot Lab Game Window", imageFormat: "png", imageWidth: 1280, imageHeight: 720 });
-      assert.ok(screenshot.imageData.startsWith("data:image/png;base64,"));
-      const bytes = Buffer.from(screenshot.imageData.split(",")[1], "base64");
-      assert.ok(bytes.length > 1000 && bytes.length < 4 * 1024 * 1024);
-      const frame = path.join(root, ".artifacts/cappy-prototype-source-probe.png");
-      await writeFile(frame, bytes);
-      return { ...provider.report, runId: health.run_id, lab: state.state.lab, frame: path.relative(root, frame).replaceAll("\\", "/"), frameHash: sha(bytes) };
-    } finally { obs.close(); }
-  } finally {
-    if (process.platform === "win32") await command("taskkill", ["/PID", String(child.pid), "/T", "/F"]);
-    else child.kill();
-  }
-}
-
 async function main(options) {
   await mkdir(path.join(root, ".artifacts"), { recursive: true });
   const report = { generatedAt: new Date().toISOString(), ok: false, providerVerified: false, captures: [], limits: ["Two selected prototypes only; no human/device acceptance", "Original input-v1 scope differs from named prototype capture"] };
@@ -353,21 +253,13 @@ async function main(options) {
     config.defaultPreset = "master-only";
     await writeFile(path.join(root, configFile), JSON.stringify(config, null, 2) + "\n");
     report.engine = (await command(original[0], ["--version"])).toString().trim();
-    if (options.mode === "probe") {
-      report.sourceProbe = await sourceProbe(original);
-      report.ok = true;
-      report.providerReason = "Read-only source probe; no recording started";
-      await writeFile(path.join(root, ".artifacts/cappy-prototype-source-probe.json"), JSON.stringify(report, null, 2) + "\n");
-      console.log(JSON.stringify({ ok: true, sourceProbe: report.sourceProbe }));
-      return;
-    }
     const discovery = await official(["scenarios"], configFile, process.env, { observe: true });
-    assert.ok(discovery.envelope.ok && discovery.exitCode === 0);
+    assert.ok(succeeded(discovery.envelope) && discovery.exitCode === 0);
     assert.ok(["lab-013", "lab-007"].every(id => discovery.envelope.data.scenarios.some(scenario => scenario.id === id)));
     report.discovery = { scenarios: discovery.envelope.data.scenarios.length, adapter: discovery.envelope.data.adapter, coexistence: discovery.coexistence };
     const recording = await official(["record", "--duration", "4"], configFile, process.env, { observe: true, freeform: true });
-    assert.ok(recording.envelope.ok && recording.exitCode === 0 && recording.envelope.data.replayable);
-    assert.equal(recording.envelope.data.session.status, "completed");
+    assert.ok(succeeded(recording.envelope) && recording.exitCode === 0 && recording.envelope.data.replayable);
+    assert.equal(sessionState(recording.envelope.data.session), "completed");
     report.freeform = { sessionId: recording.envelope.data.session.id, coexistence: recording.coexistence, replayable: true };
     if (options.mode === "discovery") {
       report.ok = true;
@@ -375,25 +267,22 @@ async function main(options) {
     } else {
       const disk = await statfs(root);
       assert.ok(disk.bavail * disk.bsize >= 512 * 1024 * 1024, "Insufficient output budget");
-      let provider;
-      try { provider = await inspectProvider(); } catch (error) { report.providerReason = error.message; }
-      if (provider) {
-        report.provider = provider.report;
-        const env = { ...process.env, GODOT_LAB_OBS_PASSWORD: provider.password };
-        const doctor = await official(["doctor"], configFile, env);
-        report.doctor = doctor.envelope.data;
-        assert.ok(doctor.envelope.ok && doctor.exitCode === 0, "Official preflight failed");
+      const doctor = await official(["doctor"], configFile, process.env);
+      report.doctor = doctor.envelope.data;
+      if (!succeeded(doctor.envelope) || doctor.exitCode !== 0) {
+        report.providerReason = doctor.envelope.error?.message ?? "Official preflight failed";
+      } else {
         for (const scenario of ["LAB-013", "LAB-007"]) {
           assert.equal((await fingerprint()).treeHash, report.source.treeHash, "Source changed before capture");
-          const capture = await official(["run", scenario.toLowerCase()], configFile, env, { observe: true });
-          assert.ok(capture.envelope.ok && capture.exitCode === 0, "Official named capture failed");
+          const capture = await official(["run", scenario.toLowerCase(), "--preset", "lab"], configFile, process.env, { observe: true, limitMs: CAPTURE_MS });
+          assert.ok(succeeded(capture.envelope) && capture.exitCode === 0, "Official named capture failed");
           assert.ok(capture.coexistence.labs.includes(scenario), "HTTP must observe the captured prototype in the same launch");
           const result = capture.envelope.data;
           const manifestBytes = await readFile(bundlePath(result.manifest));
-          const validated = validateCapture(result, JSON.parse(manifestBytes), scenario);
-          const pixels = await inspectPixels(validated.master, scenario);
+          const manifest = JSON.parse(manifestBytes);
+          const validated = validateCapture(result, manifest, scenario, report.package.version);
           assert.equal((await fingerprint()).treeHash, report.source.treeHash, "Source changed during capture");
-          report.captures.push({ scenario, captureId: result.captureId, sessionId: result.sessionId, state: result.state, manifest: result.manifest, manifestHash: sha(manifestBytes), master: validated.master, proof: validated.proof, coexistence: capture.coexistence, pixels });
+          report.captures.push({ scenario, captureId: result.captureId, sessionId: result.sessionId, state: result.state, manifest: result.manifest, manifestHash: sha(manifestBytes), master: validated.master, proof: validated.proof, coexistence: capture.coexistence, videoCheck: manifest.videoCheck });
         }
         report.providerVerified = true;
         report.ok = true;

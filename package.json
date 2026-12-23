@@ -12,10 +12,8 @@
     "cappy:setup": "node scripts/cappy-setup.mjs",
     "cappy": "cappy",
     "test:cappy": "node scripts/cappy-gate.mjs",
-    "capture:setup": "node scripts/cappy-obs.mjs",
-    "capture": "node scripts/cappy-capture.mjs",
-    "test:audio": "node scripts/cappy-audio-gate.mjs",
-    "capture:stop": "node scripts/cappy-obs-stop.mjs"
+    "capture:setup": "cappy obs install",
+    "capture": "node scripts/cappy-capture.mjs"
   },
   "repository": {
     "type": "git",
@@ -28,7 +26,6 @@
   },
   "homepage": "https://github.com/uppercut-labs/godot-lab#readme",
   "devDependencies": {
-    "@uppercut-labs/cappy": "0.1.0",
-    "ws": "8.21.3"
+    "@uppercut-labs/cappy": "2.0.0"
   }
 }

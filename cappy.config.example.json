@@ -3,15 +3,34 @@
   "project": { "id": "godot-lab", "name": "Godot Lab" },
   "game": { "command": "godot", "args": ["--path", "/absolute/path/to/godot-lab/game"], "cwd": "." },
   "adapter": { "port": 0, "requiredCapabilities": ["scenarios", "replay"] },
-  "obs": { "url": "ws://127.0.0.1:4467", "passwordEnv": "GODOT_LAB_OBS_PASSWORD", "scene": "Godot Lab", "switchScene": false },
+  "obs": { "portable": true, "scene": "Godot Lab" },
   "presets": {
+    "master-only": {
+      "recorder": { "kind": "obs", "window": { "title": "Godot Lab | Signal Observatory" }, "managed": true },
+      "check": { "sound": false }
+    },
+    "lab": {
+      "recorder": { "kind": "obs", "window": { "title": "Godot Lab | Signal Observatory" }, "managed": true },
+      "check": { "sound": false },
+      "derivatives": [
+        { "kind": "still", "role": "frame", "options": { "at": { "event": "LAB_PROOF", "offset": -0.5 } } }
+      ]
+    },
+    "lab-sound": {
+      "recorder": { "kind": "obs", "window": { "title": "Godot Lab | Signal Observatory" }, "managed": true },
+      "check": {},
+      "derivatives": [
+        { "kind": "still", "role": "frame", "options": { "at": { "event": "LAB_PROOF", "offset": -0.5 } } }
+      ]
+    },
     "proof": {
+      "recorder": { "kind": "obs", "window": { "title": "Godot Lab | Signal Observatory" }, "managed": true },
+      "check": { "sound": false },
       "derivatives": [
         { "kind": "mp4", "role": "delivery", "options": { "crf": 20, "preset": "veryfast" } },
         { "kind": "thumbnail", "role": "thumb", "options": { "at": 2, "width": 960 } }
       ]
-    },
-    "master-only": {}
+    }
   },
   "defaultPreset": "master-only",
   "timeouts": { "connectMs": 30000, "readyMs": 30000, "obsMs": 10000, "processMs": 120000 }
