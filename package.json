@@ -26,6 +26,6 @@
   },
   "homepage": "https://github.com/uppercut-labs/godot-lab#readme",
   "devDependencies": {
-    "@uppercut-labs/cappy": "2.0.0"
+    "@uppercut-labs/cappy": "2.0.1"
   }
 }
