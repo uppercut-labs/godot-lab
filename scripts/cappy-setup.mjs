@@ -12,6 +12,8 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
  */
 export async function setup({ headless = false, automation = false, output = "cappy.config.json", env = process.env } = {}) {
   const config = JSON.parse(await readFile(path.join(root, "cappy.config.example.json"), "utf8"));
+  // Cappy runs its own portable OBS only on Windows; elsewhere it uses the OBS that is installed.
+  if (process.platform !== "win32") delete config.obs.portable;
   config.game.command = env.GODOT_BIN || (process.platform === "win32" ? (headless ? "godot_console.exe" : "godot.exe") : "godot");
   config.game.args = [...(headless ? ["--headless"] : []), "--path", path.join(root, "game")];
   if (!headless) config.game.args.push("--position", "120,120");
