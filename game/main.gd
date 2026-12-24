@@ -397,9 +397,9 @@ func command(kind: String, value: String = "", remember: bool = true) -> void:
 			action_count += 1
 			_activate()
 		"press":
-			Input.action_press(value)
+			player.hold(value)
 		"release":
-			Input.action_release(value)
+			player.let_go(value)
 		_:
 			push_error("Unknown command: " + kind)
 
@@ -987,6 +987,7 @@ func _semantic_state(actions: int) -> Dictionary:
 
 
 func _release_inputs() -> void:
+	player.let_go_all()
 	for action: String in ["move_left", "move_right", "move_up", "move_down", "jump"]:
 		Input.action_release(action)
 
@@ -1112,6 +1113,12 @@ func _run_verification() -> void:
 			"materials": reset_ok = reset_ok and world.material_mode == 0
 			"audio": reset_ok = reset_ok and not world.audio_on and not world.audio.playing
 		results.append({"lab": id + "_reset", "passed": reset_ok})
+	# A controller's stick drift or a key coming up must not end a scripted move early.
+	_send_device_noise(50)
+	var noisy: Dictionary = await scenario("motion")
+	var steady: Dictionary = results.filter(func(item: Dictionary) -> bool: return item["lab"] == "motion")[0]
+	results.append({"lab": "motion_ignores_device_input", "observed": noisy["observed"]["distance"],
+		"passed": noisy["passed"] and is_equal_approx(noisy["observed"]["distance"], steady["observed"]["distance"])})
 	command("enter", "motion", false)
 	player.teleport(Vector3(0, 0.2, 5))
 	await wait_ticks(15)
@@ -1180,6 +1187,17 @@ func _run_verification() -> void:
 			file.close()
 	print("GODOT_LAB_VERIFY " + ("PASS" if success else "FAIL"))
 	get_tree().quit(0 if success else 1)
+
+
+func _send_device_noise(after_ticks: int) -> void:
+	await wait_ticks(after_ticks)
+	var stick: InputEventJoypadMotion = InputEventJoypadMotion.new()
+	stick.axis = JOY_AXIS_LEFT_X
+	stick.axis_value = 0.0
+	Input.parse_input_event(stick)
+	var key: InputEventKey = InputEventKey.new()
+	key.physical_keycode = KEY_D
+	Input.parse_input_event(key)
 
 
 func _inspect_save() -> void:
