@@ -31,7 +31,7 @@ The reference set deliberately spans runtime mechanics, rendering, audio, author
 
 | Primary source | Use in the plan | Evidence boundary |
 |---|---|---|
-| [Official scoped Cappy npm distribution](https://www.npmjs.com/package/@uppercut-labs/cappy) | Released CLI and the Godot adapter; this repository pins 0.1.0 | Installed package/lock integrity, exact vendored adapter bytes and real command/provider outcome |
+| [Official scoped Cappy npm distribution](https://www.npmjs.com/package/@uppercut-labs/cappy) | Released CLI and the Godot adapter; this repository pins 2.0.0 | Installed package/lock integrity, exact installed addon bytes and real command/provider outcome |
 | Released package's `configuration.md` | Scalar parameters, presets, time scale, cameras, event anchors, named builds, workspace and timeouts | A package capability still needs game-side implementation and a gate |
 | Released package's `godot-adapter.md` | Prepare/ready/start lifecycle, replay payload ownership and semantic time | Real adapter handshake; ordinary exports remain independent of developer launch |
 | Released package's `SKILL.md` | JSON envelope, exit statuses, capture/compare/timeline command semantics | `--no-capture` never establishes OBS recording; failed output remains failed |

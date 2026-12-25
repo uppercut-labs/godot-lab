@@ -1,5 +1,13 @@
 # Build status
 
+## Move to Cappy 2.0
+
+2026-12-22. The game carries Cappy 2.0's typed Godot addon, and Cappy now makes the OBS scene, runs its own portable OBS and checks each finished video. The scripts that did this here are gone, and so is the script that measured the signal chamber's sound. [AUTOMATION](AUTOMATION.md) describes the new commands.
+
+Checked on Apple silicon macOS with Godot `4.7.2.stable.official.ed1daf0bf` and a preview build of Cappy 2.0: `python scripts/check.py` passed, and `npm run test:cappy` found the same 41 scenarios as before, recorded four seconds and replayed them with equal events. Offline renders of the six original labs, `lab-007` and `lab-013` showed that only the signal chamber has sound and that none stands still for longer than 2.8 seconds, which is what the capture presets assume.
+
+**Not yet checked:** recording with OBS on Windows through the new presets. The captures described below were made with the earlier scripts and Cappy 0.1.0.
+
 ## Parallel implementation wave
 
 2026-10-01, Windows, Godot `4.7.2.stable.official.ed1daf0bf`, Compatibility. Runtime source `cc01fc46915fb75923519c94a366317a701203f8` adds 35 playable prototypes to the six original rooms: **41 playable routes** with a searchable 96-contract catalog, parameter controls, a live inspector and reusable operation/storage/evidence foundations. [Implementation waves](IMPLEMENTATION_WAVES.md) identifies actual mechanisms and extraction paths. Full A/B contracts and composed journeys remain open.

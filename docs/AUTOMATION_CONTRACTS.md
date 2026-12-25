@@ -23,7 +23,7 @@ Use family/verb names and explicit units. An initial proposed registry includes 
 
 Argument primitives are bounded string, boolean, finite float, safe integer, enum, stable entity reference, `Vector2`/`Vector3` with named components, and small typed lists/records. Record units (`meters`, `seconds`, `newtonSeconds`) in schemas. Avoid an untyped generic `args` bag: dispatch first resolves the descriptor, then validates its exact record shape. Domain validation also checks entity existence, lab state, capability and resource budget at application time.
 
-Cappy 0.1.0 scenario parameters expose scalar string/number/integer/boolean schemas. Domain vectors or records need an explicit scalar projection, such as an enum referencing a versioned target preset, or separate bounded components. Describe that projection and validate it through the domain schema. Do not pretend the released scalar interface accepts arbitrary JSON or silently skip an incompatible scenario.
+Cappy scenario parameters expose scalar string/number/integer/boolean schemas. Domain vectors or records need an explicit scalar projection, such as an enum referencing a versioned target preset, or separate bounded components. Describe that projection and validate it through the domain schema. Do not pretend the released scalar interface accepts arbitrary JSON or silently skip an incompatible scenario.
 
 Player input routes to the same operation implementation. Continuous movement can use a bounded held-input operation with explicit duration/axis state; replay logs its applied changes rather than browser/keyboard event timestamps. UI presentation choices such as camera/UI visibility are classified separately from gameplay operations.
 

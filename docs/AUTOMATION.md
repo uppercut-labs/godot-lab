@@ -25,7 +25,7 @@ A scenario has a stable ID/version, fixture baseline, bounded action sequence, e
 
 ## Cappy integration
 
-The official npm package is `@uppercut-labs/cappy`, pinned to `0.1.0` in optional developer tooling with Node 24 or later. The released Godot addon is preserved with its provenance and license in `game/addons/cappy`. Its package identity and adapter behavior must remain tied to that released distribution. Record the tested package version and provider result in BUILD_STATUS.
+The official npm package is `@uppercut-labs/cappy`, pinned to `2.0.3` in optional developer tooling with Node 24 or later. Its Godot addon sits unmodified, with its license, in `game/addons/cappy`; `cappy addon install` puts it there and records its version and file hashes in `game/addons/cappy.lock.json`. After changing the pinned version, run `npm run cappy -- addon install game` and import the project once with `godot --headless --path game --import`, because the addon declares the global classes `CappyAdapter` and `CappyOperation`. `cappy doctor` warns when the addon and the CLI differ. Record the tested package version and provider result in BUILD_STATUS.
 
 ```sh
 npm ci
@@ -37,11 +37,18 @@ npm run test:cappy
 
 Setup writes ignored local `cappy.config.json`. The replay check launches the game's `--automation` route, discovers the six original scenarios (`motion`, `physics`, `navigation`, `materials`, `audio`, `persistence`) plus registered prototypes, records a bounded operation timeline, and compares semantic replay. Prototype IDs use lowercase `lab-013` syntax required by the released schema. LAB_PROOF payloads preserve canonical uppercase catalog IDs. Freeform `input-v1` recording remains restricted to the original six; entering a prototype while recording returns an explicit scope error. Named prototype scenarios use the real operation bus. Discovery and replay do not themselves record video or claim bit-identical physics.
 
-`node scripts/cappy_prototypes.mjs` runs bounded selected-prototype Cappy/provider checks against the isolated game-only OBS scene. It verifies actual recording completion, scenario proof, source identity and decoded frames. Use its `--help` for options and BUILD_STATUS for the specific scenarios tested; selected captures do not establish every registered scenario's media contract.
+`node scripts/cappy_prototypes.mjs` runs bounded selected-prototype Cappy/provider checks. It verifies actual recording completion, scenario proof, source identity and Cappy's own check of the finished video. Use its `--help` for options and BUILD_STATUS for the specific scenarios tested; selected captures do not establish every registered scenario's media contract.
 
-For a real local Windows OBS recording, `npm run capture:setup -- <existing-portable-OBS-root>` creates an isolated ignored `.local/obs` profile on WebSocket port 4467. `npm run capture -- motion` captures the named game scenario; use another listed scenario ID for a different lab. The default is a master-only recording to keep local resource use bounded. FFmpeg uses two threads to inspect small sampled frames, rejects black/flat output, and extracts an actual master frame beside the capture report. Optional derivative presets are separate. See BUILD_STATUS for actual provider results; successful setup is not recording proof.
+Two settings, read from the environment, fit the capture to your Godot:
 
-For the signal experiment, run `npm run capture -- audio`, then `npm run test:audio`. The gate analyzes actual OBS game-process-only audio for non-silence, near/far attenuation, swapped stereo dominance, and the expected synthetic tone. Phase windows come from recorded AUDIO_PHASE events. A playing flag or dummy driver is not audio proof. Finish with `npm run capture:stop`; it checks the isolated instance identity and refuses to stop an active recording.
+| Setting | Meaning |
+|---|---|
+| `GODOT_BIN` | The Godot executable. Default: `godot` on the command path (`godot.exe`, or `godot_console.exe` for headless checks, on Windows). |
+| `GODOT_LAB_WINDOW_EXECUTABLE` | The file name of the program that owns the game window, such as `Godot_v4.7.2-stable_win64.exe`. Set it when another window could have the game's title. Unset, the title alone picks the window. |
+
+For a real recording on Windows x64, run `npm run capture:setup` once: it downloads Cappy's own portable OBS (236 MB) outside this repository. Then `npm run capture -- motion` captures the named game scenario; use another listed scenario ID for a different lab. Cappy starts that OBS for each capture and closes it afterwards, makes the `Godot Lab` scene with only the game's window and sound, and never contacts your own OBS. The recording is 1920 x 1080 at 60 fps; a frame from the end of the scenario is saved beside it. Optional derivative presets are separate. See BUILD_STATUS for actual provider results; successful setup is not recording proof.
+
+Cappy checks each finished video and fails a capture that is black from start to end or stands still for more than five seconds. The signal chamber (`npm run capture -- audio`) must also have sound; the other labs are silent on purpose, so their presets turn that check off. The check proves that there is sound, not that it is right: distance, stereo side and tone are no longer measured from the recording, and BUILD_STATUS keeps the earlier measurements. A playing flag or dummy driver is not audio proof.
 
 Cappy/provider recording is distinct from Godot's own `--write-movie` output. A local movie can prove encoded frames/audio while the OBS provider is unavailable. Report that boundary honestly. OBS WebSocket credentials stay in local environment/managed configuration; never pass them through public URLs, reports, screenshots, or commits.
 
@@ -110,7 +117,7 @@ Room reset preserves earned player progress. Exit cancels jobs/subscriptions, re
 
 ### Official Cappy capability expansion
 
-Cappy 0.1.0 supports the following tool features. Package availability is distinct from this game's support. Check the installed package's help and references on upgrades.
+Cappy 2.0.3 supports the following tool features. Package availability is distinct from this game's support. Check the installed package's help and references on upgrades.
 
 | Released package feature | Lab work required | Gate before claiming support |
 |---|---|---|
@@ -166,7 +173,7 @@ Each sweep declares typed values, seeds, renderer/host profiles, output rates, c
 
 Use terminal states `succeeded`, `failed`, `cancelled`, `unavailable`, and `pending`. Separate invalid input/configuration, missing dependency, unsupported capability, timeout, assertion, provider failure and analyzer failure. Cappy's JSON envelope plus exit status is authoritative; setup success or file existence is insufficient.
 
-Released Cappy exits are 0 for success, 1 for operation failure, 2 for usage, 3 for configuration, 4 for missing dependency, 70 for internal error and 130 for cancellation. Its JSON envelope has `ok`, `data`, `warnings` and failure `error.code`; keep the correlation ID and redacted log with failed evidence. Capture acceptance requires the actual capture state `succeeded`.
+Released Cappy exits are 0 for success, 1 for operation failure, 2 for usage, 3 for configuration, 4 for missing dependency, 70 for internal error and 130 for cancellation. Its JSON envelope has `kind` (`succeeded` or `failed`), `data`, `warnings` and failure `error.code`; keep the correlation ID and redacted log with failed evidence. Capture acceptance requires the actual capture state `succeeded`.
 
 Cancellation stops accepting mutations, asks the operation to stop, flushes bounded records, stops only recording owned by the run, and releases the lab. A monotonic watchdog outside the game handles engine stalls. Keep partial masters/logs marked failed/cancelled. Never stop an unrelated OBS session. Required derivative failure preserves the original master. Cappy's ownership/hash-checked cleanup remains separate from evidence acceptance; preview destructive cleanup before performing it.
 

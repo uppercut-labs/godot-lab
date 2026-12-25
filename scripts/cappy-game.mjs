@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 
-// Cappy 0.1.0 uses windowsHide for launched processes. Make the desired
+// Cappy uses windowsHide for launched processes. Make the desired
 // Godot window visibility explicit for Windows capture.
 const [command, ...args] = process.argv.slice(2);
 if (!command) throw new Error("Pass the Godot executable followed by its arguments");

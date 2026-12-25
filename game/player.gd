@@ -9,6 +9,11 @@ var enabled: bool = true
 var visual: Node3D
 var reduced_motion: bool = false
 var clock: float = 0.0
+# Actions held by the game's own scripts: scenarios, replays and the JUMP button.
+# They live here, not in Godot's Input, because any device event for an action
+# (a controller stick's drift, a key coming up) releases an Input.action_press().
+var held: Dictionary = {}
+var jump_queued: bool = false
 
 
 func _ready() -> void:
@@ -65,12 +70,14 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0
 		velocity.z = 0
 	else:
-		var axis: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		var axis: Vector2 = _axis()
 		# Screen-relative axes for the fixed isometric camera.
 		var direction: Vector3 = Vector3(axis.x + axis.y, 0, axis.y - axis.x).normalized()
 		velocity.x = direction.x * SPEED * axis.length()
 		velocity.z = direction.z * SPEED * axis.length()
-		if Input.is_action_just_pressed("jump") and is_on_floor():
+		var jump_pressed: bool = Input.is_action_just_pressed("jump") or jump_queued
+		jump_queued = false
+		if jump_pressed and is_on_floor():
 			velocity.y = JUMP
 			jumps += 1
 		if direction.length_squared() > 0.01:
@@ -83,6 +90,32 @@ func _physics_process(delta: float) -> void:
 	distance += Vector2(position.x - previous.x, position.z - previous.z).length()
 	if position.y < -8:
 		teleport(start_position)
+
+
+func hold(action: String) -> void:
+	if action == "jump" and not held.has(action):
+		jump_queued = true
+	held[action] = true
+
+
+func let_go(action: String) -> void:
+	held.erase(action)
+
+
+func let_go_all() -> void:
+	held.clear()
+	jump_queued = false
+
+
+func _axis() -> Vector2:
+	var scripted: Vector2 = Vector2(_held("move_right") - _held("move_left"), _held("move_down") - _held("move_up"))
+	if scripted != Vector2.ZERO:
+		return scripted.limit_length(1.0)
+	return Input.get_vector("move_left", "move_right", "move_up", "move_down")
+
+
+func _held(action: String) -> float:
+	return 1.0 if held.has(action) else 0.0
 
 
 func teleport(at: Vector3) -> void:
